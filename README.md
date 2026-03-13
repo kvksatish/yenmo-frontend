@@ -322,23 +322,68 @@ This runs TypeScript type checking (`tsc -b`) followed by the Vite production bu
 npm run preview
 ```
 
-### Deployment
+## CI/CD
 
-The project deploys to **Cloudflare Pages** via Gitea CI/CD. The pipeline triggers on version tag pushes (`v*`):
+The project uses **Gitea Actions** for continuous integration and deployment, defined in `.gitea/workflows/ci.yaml`. The pipeline is triggered on version tag pushes (`v*`).
 
-1. **Build job** -- installs dependencies, runs typecheck (`tsc --noEmit`), runs the full test suite
-2. **Deploy job** -- builds with the production `VITE_API_URL`, adds an SPA fallback redirect, deploys to Cloudflare Pages via Wrangler
+### Pipeline Overview
 
-Tag naming convention:
+```
+Tag push (v*)
+  │
+  ├─ Build Job
+  │   ├── Checkout code
+  │   ├── Setup Node.js 22
+  │   ├── Install dependencies (npm install --legacy-peer-deps)
+  │   ├── TypeScript typecheck (tsc --noEmit)
+  │   └── Run test suite (vitest run)
+  │
+  └─ Deploy Job (runs after build passes)
+      ├── Checkout code
+      ├── Setup Node.js 22
+      ├── Install dependencies
+      ├── Production build (npm run build) with VITE_API_URL from secrets
+      ├── Add SPA fallback redirect (/* → /index.html 200) to dist/_redirects
+      ├── Determine deploy environment from tag name
+      └── Deploy to Cloudflare Pages via Wrangler
+```
 
-- `v1.2.3` -- deploys to the **main** (production) environment
-- `v1.2.3-dev` -- deploys to the **dev** (preview) environment
+### Deployment Target
 
-To trigger a deployment:
+| Component | Service |
+|-----------|---------|
+| Hosting | **Cloudflare Pages** |
+| Deploy tool | **Wrangler** (`npx wrangler@latest pages deploy`) |
+| SPA routing | `dist/_redirects` fallback (`/* /index.html 200`) |
+| Build output | `dist/` directory |
+
+### Environment-Based Deployment
+
+The pipeline inspects the tag name to determine which Cloudflare Pages environment to deploy to:
+
+| Tag Pattern | Example | Cloudflare Branch | Environment |
+|-------------|---------|-------------------|-------------|
+| `v*` (no suffix) | `v1.2.0` | `main` | Production |
+| `v*-dev` | `v1.2.0-dev` | `dev` | Preview |
+
+### Secrets Required
+
+| Secret | Purpose |
+|--------|---------|
+| `VITE_API_URL` | Backend API URL injected at build time |
+| `CLOUDFLARE_API_TOKEN` | Authenticates Wrangler with Cloudflare |
+| `CLOUDFLARE_ACCOUNT_ID` | Identifies the Cloudflare account |
+
+### Triggering a Deployment
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+# Production release
+git tag v1.2.0
+git push origin v1.2.0
+
+# Preview/dev release
+git tag v1.2.0-dev
+git push origin v1.2.0-dev
 ```
 
 ## Lighthouse Scores
