@@ -6,8 +6,10 @@ import Toolbar from '@/components/Toolbar';
 import LogViewer from '@/components/LogViewer';
 import StatusBar from '@/components/StatusBar';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+
 export default function Home() {
-  const { lines, isConnected } = useSSE('/api/events');
+  const { lines, isConnected } = useSSE(`${API_URL}/api/events`);
   const [isPaused, setIsPaused] = useState(false);
   const [followMode, setFollowMode] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
