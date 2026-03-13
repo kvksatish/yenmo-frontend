@@ -10,7 +10,7 @@ export default function Header({ isConnected }: HeaderProps) {
   return (
     <header className="flex items-center justify-between px-6 py-4 bg-background border-b border-border">
       <div className="flex items-center gap-3">
-        <img src="/logo.svg" alt="Yenmo" className="h-8" />
+        <img src="/logo.svg" alt="Yenmo" className="h-8" width="80" height="32" />
         <span className="text-sm font-medium text-muted-foreground tracking-wide">
           Log Viewer
         </span>

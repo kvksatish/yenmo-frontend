@@ -230,4 +230,58 @@ describe('LogLine', () => {
       container.querySelector('.log-line-enter')
     ).toBeInTheDocument();
   });
+
+  // ---------------------------------------------------------------------------
+  // Fixed-width grid column alignment
+  // ---------------------------------------------------------------------------
+
+  it('renders all fixed-width column containers for structured line', () => {
+    const { container } = render(
+      <LogLine line={makeLine()} searchTerm="" />
+    );
+
+    // Line number column: w-10
+    expect(container.querySelector('.w-10')).toBeInTheDocument();
+    // Timestamp column: w-[120px]
+    expect(container.querySelector('.w-\\[120px\\]')).toBeInTheDocument();
+    // Level column: w-[60px]
+    expect(container.querySelector('.w-\\[60px\\]')).toBeInTheDocument();
+    // Module column: w-[220px]
+    expect(container.querySelector('.w-\\[220px\\]')).toBeInTheDocument();
+  });
+
+  it('renders fixed-width column containers even when fields are empty', () => {
+    const line = makeLine({
+      timestamp: undefined,
+      level: undefined,
+      module: undefined,
+      function: undefined,
+      message: undefined,
+    });
+
+    const { container } = render(
+      <LogLine line={line} searchTerm="" />
+    );
+
+    // All column wrappers should still be present
+    expect(container.querySelector('.w-10')).toBeInTheDocument();
+    expect(container.querySelector('.w-\\[120px\\]')).toBeInTheDocument();
+    expect(container.querySelector('.w-\\[60px\\]')).toBeInTheDocument();
+    expect(container.querySelector('.w-\\[220px\\]')).toBeInTheDocument();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Dark mode search highlight classes
+  // ---------------------------------------------------------------------------
+
+  it('search highlight mark has dark mode classes', () => {
+    const { container } = render(
+      <LogLine line={makeLine({ message: 'Error occurred here' })} searchTerm="Error" />
+    );
+
+    const mark = container.querySelector('mark');
+    expect(mark).toBeInTheDocument();
+    expect(mark?.className).toContain('dark:bg-yellow-500/30');
+    expect(mark?.className).toContain('dark:text-yellow-200');
+  });
 });
