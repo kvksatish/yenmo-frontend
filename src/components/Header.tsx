@@ -4,11 +4,25 @@ interface HeaderProps {
   isConnected: boolean;
 }
 
+/**
+ * Header — Top bar containing the logo, theme toggle, and connection status indicator.
+ *
+ * This is a presentational component that receives connection state from Home.tsx
+ * and reads theme state from the ThemeProvider context. It provides two interactive
+ * elements:
+ *   1. Theme toggle button: switches between light/dark mode
+ *   2. Connection status dot: visual indicator of the SSE stream health
+ *
+ * The connection indicator uses a layered animation approach:
+ *   - Connected: green dot with a pinging ring animation (attention-drawing "live" feel)
+ *   - Disconnected: red dot with a pulse animation (signals something needs attention)
+ */
 export default function Header({ isConnected }: HeaderProps) {
   const { themeName, toggleTheme } = useTheme();
 
   return (
     <header className="flex items-center justify-between px-6 py-4 bg-background border-b border-border">
+      {/* Left side: Logo and app subtitle */}
       <div className="flex items-center gap-3">
         <img src="/logo.svg" alt="Yenmo" className="h-8" width="80" height="32" />
         <span className="text-sm font-medium text-muted-foreground tracking-wide">
@@ -16,7 +30,9 @@ export default function Header({ isConnected }: HeaderProps) {
         </span>
       </div>
       <div className="flex items-center gap-3">
-        {/* Theme toggle */}
+        {/* Theme toggle — shows sun icon in dark mode (to switch to light) and
+            moon icon in light mode (to switch to dark). The aria-label updates
+            dynamically so screen readers announce the action, not the current state. */}
         <button
           onClick={toggleTheme}
           className="flex items-center justify-center h-8 w-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
@@ -24,7 +40,7 @@ export default function Header({ isConnected }: HeaderProps) {
           title={`Switch to ${themeName === 'dark' ? 'light' : 'dark'} theme`}
         >
           {themeName === 'dark' ? (
-            /* Sun icon */
+            /* Sun icon — shown in dark mode to indicate "click for light" */
             <svg
               className="h-4 w-4"
               xmlns="http://www.w3.org/2000/svg"
@@ -40,7 +56,7 @@ export default function Header({ isConnected }: HeaderProps) {
               />
             </svg>
           ) : (
-            /* Moon icon */
+            /* Moon icon — shown in light mode to indicate "click for dark" */
             <svg
               className="h-4 w-4"
               xmlns="http://www.w3.org/2000/svg"
@@ -58,7 +74,13 @@ export default function Header({ isConnected }: HeaderProps) {
           )}
         </button>
 
-        {/* Connection status */}
+        {/* Connection status indicator — two-layer approach for visual impact:
+            Layer 1 (outer, conditional): animate-ping creates a radiating ring effect
+              when connected, drawing attention to the "live" state.
+            Layer 2 (inner, always present): solid colored dot — green when connected,
+              red when disconnected. Uses animate-pulse when disconnected to subtly
+              indicate the app is trying to reconnect.
+            The text label provides explicit state for color-blind users. */}
         <div className="flex items-center gap-2">
           <span
             className={`relative flex h-2.5 w-2.5 ${
