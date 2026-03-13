@@ -15,7 +15,9 @@ export default function LogViewer({ lines, searchTerm, followMode }: LogViewerPr
   useEffect(() => {
     if (followMode && containerRef.current) {
       requestAnimationFrame(() => {
-        containerRef.current!.scrollTop = 0;
+        if (containerRef.current) {
+          containerRef.current.scrollTop = 0;
+        }
       });
     }
   }, [lines.length, followMode]);
