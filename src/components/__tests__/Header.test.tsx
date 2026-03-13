@@ -54,4 +54,24 @@ describe('Header', () => {
     renderHeader(true);
     expect(document.querySelector('header')).toBeInTheDocument();
   });
+
+  // ---------------------------------------------------------------------------
+  // Dark mode connection status text classes
+  // ---------------------------------------------------------------------------
+
+  it('connected status text has dark:text-green-400 class', () => {
+    renderHeader(true);
+
+    const liveText = screen.getByText('Live');
+    expect(liveText.className).toContain('text-green-600');
+    expect(liveText.className).toContain('dark:text-green-400');
+  });
+
+  it('disconnected status text has dark:text-red-400 class', () => {
+    renderHeader(false);
+
+    const disconnectedText = screen.getByText('Disconnected');
+    expect(disconnectedText.className).toContain('text-red-600');
+    expect(disconnectedText.className).toContain('dark:text-red-400');
+  });
 });

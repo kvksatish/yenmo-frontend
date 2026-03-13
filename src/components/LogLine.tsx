@@ -29,6 +29,12 @@ function highlightText(text: string, term: string): React.ReactNode {
   );
 }
 
+// Fixed column widths for grid alignment
+const COL_LINE_NO = 'shrink-0 w-10 text-right text-muted-foreground/60 text-xs tabular-nums pt-0.5';
+const COL_TIMESTAMP = 'shrink-0 w-[120px] text-muted-foreground text-xs pt-0.5';
+const COL_LEVEL = 'shrink-0 w-[60px]';
+const COL_MODULE = 'shrink-0 w-[220px] truncate text-accent text-xs pt-0.5';
+
 export default memo(function LogLine({ line, searchTerm }: LogLineProps) {
   const levelStyle = useMemo(
     () => (line.level ? LEVEL_STYLES[line.level.toUpperCase()] || 'bg-gray-500/20 text-muted-foreground border-gray-500/30' : null),
@@ -37,8 +43,8 @@ export default memo(function LogLine({ line, searchTerm }: LogLineProps) {
 
   if (!line.isStructured) {
     return (
-      <div className="log-line-enter flex items-start gap-3 px-4 py-1.5 hover:bg-muted/50 transition-colors group">
-        <span className="shrink-0 w-12 text-right text-muted-foreground/60 text-xs tabular-nums pt-0.5">
+      <div className="log-line-enter flex items-start gap-2 px-4 py-1.5 hover:bg-muted/50 transition-colors group">
+        <span className={COL_LINE_NO}>
           {line.lineNumber}
         </span>
         <span className="text-muted-foreground break-all">
@@ -49,44 +55,42 @@ export default memo(function LogLine({ line, searchTerm }: LogLineProps) {
   }
 
   return (
-    <div className="log-line-enter flex items-start gap-3 px-4 py-1.5 hover:bg-muted/50 transition-colors group">
-      {/* Line number */}
-      <span className="shrink-0 w-12 text-right text-muted-foreground/60 text-xs tabular-nums pt-0.5">
+    <div className="log-line-enter flex items-start gap-2 px-4 py-1.5 hover:bg-muted/50 transition-colors group">
+      {/* Line number — fixed width */}
+      <span className={COL_LINE_NO}>
         {line.lineNumber}
       </span>
 
-      {/* Timestamp */}
-      {line.timestamp && (
-        <span className="shrink-0 text-muted-foreground text-xs pt-0.5">
-          {highlightText(line.timestamp, searchTerm)}
-        </span>
-      )}
+      {/* Timestamp — fixed width */}
+      <span className={COL_TIMESTAMP}>
+        {line.timestamp ? highlightText(line.timestamp, searchTerm) : ''}
+      </span>
 
-      {/* Level badge */}
-      {line.level && levelStyle && (
-        <span
-          className={`shrink-0 inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${levelStyle}`}
-        >
-          {line.level}
-        </span>
-      )}
+      {/* Level badge — fixed width */}
+      <span className={COL_LEVEL}>
+        {line.level && levelStyle ? (
+          <span
+            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${levelStyle}`}
+          >
+            {line.level}
+          </span>
+        ) : null}
+      </span>
 
-      {/* Module.function */}
-      {(line.module || line.function) && (
-        <span className="shrink-0 text-accent dark:text-accent text-xs pt-0.5">
-          {highlightText(
-            [line.module, line.function].filter(Boolean).join('.'),
-            searchTerm
-          )}
-        </span>
-      )}
+      {/* Module.function — fixed width, truncate if long */}
+      <span className={COL_MODULE}>
+        {(line.module || line.function)
+          ? highlightText(
+              [line.module, line.function].filter(Boolean).join('.'),
+              searchTerm
+            )
+          : ''}
+      </span>
 
-      {/* Message */}
-      {line.message && (
-        <span className="text-foreground break-all">
-          {highlightText(line.message, searchTerm)}
-        </span>
-      )}
+      {/* Message — takes remaining space */}
+      <span className="text-foreground break-all min-w-0">
+        {line.message ? highlightText(line.message, searchTerm) : ''}
+      </span>
     </div>
   );
 });

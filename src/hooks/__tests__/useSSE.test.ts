@@ -317,4 +317,244 @@ describe('useSSE', () => {
     expect(clearIntervalSpy).toHaveBeenCalled();
     clearIntervalSpy.mockRestore();
   });
+
+  // -------------------------------------------------------------------------
+  // Truncate event (RISK — SSE truncate)
+  // -------------------------------------------------------------------------
+
+  it('handles truncate event — clears existing lines and replaces with new content', () => {
+    const { result } = renderHook(() => useSSE('/api/events'));
+
+    // First, populate with some lines via init
+    act(() => {
+      const initLines = [
+        makeLine({ id: 'old-a', lineNumber: 1 }),
+        makeLine({ id: 'old-b', lineNumber: 2 }),
+        makeLine({ id: 'old-c', lineNumber: 3 }),
+      ];
+      latestES().simulateEvent('init', { lines: initLines });
+    });
+
+    expect(result.current.lines).toHaveLength(3);
+
+    // Now simulate truncate with new content
+    act(() => {
+      const newLines = [
+        makeLine({ id: 'new-x', lineNumber: 1 }),
+        makeLine({ id: 'new-y', lineNumber: 2 }),
+      ];
+      latestES().simulateEvent('truncate', { lines: newLines });
+    });
+
+    // Old lines should be gone, only new lines remain (reversed)
+    expect(result.current.lines).toHaveLength(2);
+    expect(result.current.lines[0].id).toBe('new-y');
+    expect(result.current.lines[1].id).toBe('new-x');
+  });
+
+  it('handles truncate event with empty lines array', () => {
+    const { result } = renderHook(() => useSSE('/api/events'));
+
+    // Populate first
+    act(() => {
+      latestES().simulateEvent('log', makeLine({ id: 'existing' }));
+    });
+    expect(result.current.lines).toHaveLength(1);
+
+    // Truncate with empty content
+    act(() => {
+      latestES().simulateEvent('truncate', { lines: [] });
+    });
+
+    expect(result.current.lines).toHaveLength(0);
+  });
+
+  it('ignores truncate event with invalid JSON', () => {
+    const { result } = renderHook(() => useSSE('/api/events'));
+
+    // Populate first
+    act(() => {
+      latestES().simulateEvent('log', makeLine({ id: 'existing' }));
+    });
+    expect(result.current.lines).toHaveLength(1);
+
+    // Bad truncate event
+    const es = latestES();
+    const event = new MessageEvent('truncate', { data: 'not json' });
+    act(() => {
+      (es.listeners['truncate'] || []).forEach((l) => l(event));
+    });
+
+    // Lines should remain unchanged
+    expect(result.current.lines).toHaveLength(1);
+    expect(result.current.lines[0].id).toBe('existing');
+  });
+
+  // -------------------------------------------------------------------------
+  // Auto-reconnect with exponential backoff
+  // -------------------------------------------------------------------------
+
+  it('schedules a reconnect on EventSource error', () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    renderHook(() => useSSE('/api/events'));
+    const es = latestES();
+
+    act(() => {
+      es.simulateOpen();
+    });
+
+    const callsBefore = setTimeoutSpy.mock.calls.length;
+
+    act(() => {
+      es.simulateError();
+    });
+
+    // A new setTimeout should have been called for reconnect
+    const callsAfter = setTimeoutSpy.mock.calls.length;
+    expect(callsAfter).toBeGreaterThan(callsBefore);
+
+    setTimeoutSpy.mockRestore();
+  });
+
+  it('uses exponential backoff for reconnect delays (1s, 2s, 4s)', () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    renderHook(() => useSSE('/api/events'));
+
+    // First error — delay should be 1000ms (1s * 2^0)
+    act(() => {
+      latestES().simulateOpen();
+    });
+    act(() => {
+      latestES().simulateError();
+    });
+
+    // Find the reconnect setTimeout call (with delay 1000)
+    const firstReconnectCall = setTimeoutSpy.mock.calls.find(
+      (call) => call[1] === 1000
+    );
+    expect(firstReconnectCall).toBeDefined();
+
+    // Advance to trigger reconnect, creating a new EventSource
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    // Second error — delay should be 2000ms (1s * 2^1)
+    act(() => {
+      latestES().simulateError();
+    });
+
+    const secondReconnectCall = setTimeoutSpy.mock.calls.find(
+      (call) => call[1] === 2000
+    );
+    expect(secondReconnectCall).toBeDefined();
+
+    // Advance to trigger reconnect again
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    // Third error — delay should be 4000ms (1s * 2^2)
+    act(() => {
+      latestES().simulateError();
+    });
+
+    const thirdReconnectCall = setTimeoutSpy.mock.calls.find(
+      (call) => call[1] === 4000
+    );
+    expect(thirdReconnectCall).toBeDefined();
+
+    setTimeoutSpy.mockRestore();
+  });
+
+  it('caps reconnect delay at 30s max', () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    renderHook(() => useSSE('/api/events'));
+
+    // Simulate many consecutive errors to push past 30s cap
+    // 2^5 * 1000 = 32000 > 30000, so after 5 retries it should cap
+    for (let i = 0; i < 7; i++) {
+      act(() => {
+        latestES().simulateError();
+      });
+      act(() => {
+        vi.advanceTimersByTime(30_000);
+      });
+    }
+
+    // All delays should be <= 30000
+    const reconnectDelays = setTimeoutSpy.mock.calls
+      .map((call) => call[1] as number)
+      .filter((d) => d !== undefined && d > 0);
+
+    reconnectDelays.forEach((delay) => {
+      expect(delay).toBeLessThanOrEqual(30_000);
+    });
+
+    setTimeoutSpy.mockRestore();
+  });
+
+  it('resets backoff after successful connection', () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+    renderHook(() => useSSE('/api/events'));
+
+    // First error triggers retry with 1000ms delay
+    act(() => {
+      latestES().simulateError();
+    });
+
+    // Advance to trigger reconnect
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    // Second error triggers retry with 2000ms delay
+    act(() => {
+      latestES().simulateError();
+    });
+
+    // Advance to trigger reconnect
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    // Now simulate a successful connection (onopen resets retries via updateLastEventTime)
+    act(() => {
+      latestES().simulateOpen();
+    });
+
+    setTimeoutSpy.mockClear();
+
+    // Next error should go back to 1000ms (retries reset to 0)
+    act(() => {
+      latestES().simulateError();
+    });
+
+    const reconnectCall = setTimeoutSpy.mock.calls.find(
+      (call) => call[1] === 1000
+    );
+    expect(reconnectCall).toBeDefined();
+
+    setTimeoutSpy.mockRestore();
+  });
+
+  it('creates a new EventSource on reconnect', () => {
+    renderHook(() => useSSE('/api/events'));
+    const initialCount = MockEventSource.instances.length;
+
+    act(() => {
+      latestES().simulateError();
+    });
+
+    // Advance past reconnect delay
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(MockEventSource.instances.length).toBeGreaterThan(initialCount);
+  });
 });
